@@ -25,7 +25,7 @@ quests and missions in its own window and lets you search every quest and missio
   squares the step names, and the page header's start NPC. Looked-up pages are cached.
 - **Chain**: Previous and Next buttons (from the wiki page header) open the quest or mission
   before and after the selected one; ones missing from the bundled data still show their wiki page.
-- **Records tab (Records of Eminence)**: your records in progress with progress bars
+- **RoE tab (Records of Eminence)**: your records in progress with progress bars
   (from packet 0x111), completed records (0x112), and every record with its goal, rewards and
   zones. Take a record or drop one (with a confirm click) from its card, up to the game's 30
   slots; the addon sends the same packets as the in-game menu (0x10C / 0x10D). The sidebar shows

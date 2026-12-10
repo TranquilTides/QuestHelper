@@ -1,4 +1,4 @@
-version 1.1.0
+version 1.1.1
 file data/missions.lua 76746
 file data/overrides.lua 540
 file data/quests.lua 111909

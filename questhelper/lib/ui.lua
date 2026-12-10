@@ -380,7 +380,7 @@ end
 local TABS = {
     { id = 'active',     label = 'ACTIVE',     icon = 'list-check' },
     { id = 'search',     label = 'SEARCH',     icon = 'magnifying-glass' },
-    { id = 'roe',        label = 'RECORDS',    icon = 'star' },
+    { id = 'roe',        label = 'RoE',        icon = 'star' },
     { id = 'expansions', label = 'EXPANSIONS', icon = 'layer-group' },
 };
 
