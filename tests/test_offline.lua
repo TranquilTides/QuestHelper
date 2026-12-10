@@ -199,17 +199,28 @@ os.execute('mkdir -p "' .. addon_dir .. '"');
 local real_open = io.open;
 io.open = function (p, mode) return real_open((p:gsub('\\', '/')), mode); end
 local remote = { ['manifest.txt'] = 'version 9.0.0\nfile lib/new.lua 5\nfile questhelper.lua 4\n', ['lib/new.lua'] = 'hello', ['questhelper.lua'] = 'main' };
+local SHA = string.rep('ab', 20);
+local seen = {};
 local fake_http = { get = function (host, path, cb)
+    seen[#seen + 1] = host .. path;
+    if (host == 'api.github.com') then
+        return cb(path == '/repos/TranquilTides/QuestHelper/branches/main'
+            and { status = 200, body = '{"name":"main","commit":{"sha":"' .. SHA .. '","node_id":"x"}}' } or nil);
+    end
     local file = path:match('/questhelper/([^?]+)');
     cb(remote[file] and { status = 200, body = remote[file] } or nil, 'not found');
 end };
 local result;
 updater.check(fake_http, '1.1.0', function (st) result = st; end);
 check(result == 'available' and updater.latest.version == '9.0.0', 'update check finds a newer version');
+check(updater.ref == SHA and seen[2]:find('/TranquilTides/QuestHelper/' .. SHA .. '/questhelper/manifest.txt', 1, true) ~= nil,
+    'update check reads the manifest at the newest commit, not the cached branch');
+check(updater.parse_branch('{"message":"API rate limit exceeded"}') == nil, 'a refused API answer falls back to the branch');
 local ok_install, info;
 updater.install(fake_http, addon_dir, staging, function (ok, i) ok_install, info = ok, i; end);
 local got = real_open(addon_dir .. 'lib/new.lua', 'rb');
 check(ok_install and got ~= nil and got:read('*a') == 'hello', 'install writes the new files into the addon folder');
+check(seen[#seen]:find(SHA, 1, true) ~= nil, 'install downloads files from the same commit');
 if (got) then got:close(); end
 remote['lib/new.lua'] = 'truncated';
 updater.state = 'available';

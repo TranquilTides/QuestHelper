@@ -22,7 +22,7 @@
 
 addon.name      = 'questhelper';
 addon.author    = 'TranquilTides';
-addon.version   = '1.1.1';
+addon.version   = '1.1.2';
 addon.desc      = 'Shows your active quests and missions and lets you search all of them.';
 addon.link      = 'https://github.com/TranquilTides/QuestHelper';
 

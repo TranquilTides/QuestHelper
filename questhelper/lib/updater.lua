@@ -1,8 +1,9 @@
 --[[
 * QuestHelper - updates from GitHub.
 *
-* Reads questhelper/manifest.txt from the main branch of the public repository
-* (raw.githubusercontent.com), compares its version with the running one, and on request
+* Asks the GitHub API for the newest commit on main, then reads questhelper/manifest.txt
+* at that exact commit from raw.githubusercontent.com (a file under the branch name can be
+* cached for 5 minutes, a file under a commit id never changes), compares its version with the running one, and on request
 * downloads every file it lists into a staging folder, checks each file's size, then copies
 * them over the addon folder (questhelper.lua last) and reloads the addon.
 * Downloads go through lib/http (Windows curl.exe under VanaCore).
@@ -12,7 +13,10 @@
 
 local updater = {
     host    = 'raw.githubusercontent.com',
-    base    = '/TranquilTides/QuestHelper/main/questhelper/',
+    repo    = '/TranquilTides/QuestHelper/',
+    branch  = 'main',
+    api_host = 'api.github.com',
+    ref     = nil,      -- commit id of main found by the last check (nil = use the branch name)
     page    = 'https://github.com/TranquilTides/QuestHelper',
     state   = 'idle',   -- idle | checking | current | available | downloading | installing | done | error
     latest  = nil,      -- parsed manifest { version, files = { { path, size } } }
@@ -54,21 +58,39 @@ end
 * Checks GitHub for a newer version.
 * cb(state) is called when done: 'current', 'available' or 'error'.
 --]]
-function updater.check(http, current, cb)
-    if (updater.state == 'checking' or updater.state == 'downloading' or updater.state == 'installing') then return; end
-    updater.state, updater.error = 'checking', nil;
-    http.get(updater.host, updater.base .. 'manifest.txt?t=' .. os.time(), function (res, err)
+function updater.base()
+    return updater.repo .. (updater.ref or updater.branch) .. '/questhelper/';
+end
+
+-- The commit id from the GitHub API's branch answer ({"name":"main","commit":{"sha":"..."}).
+function updater.parse_branch(body)
+    local sha = tostring(body or ''):match('"sha"%s*:%s*"(%x+)"');
+    if (sha ~= nil and #sha == 40) then return sha; end
+    return nil;
+end
+
+local function fetch_manifest(http, current, cb)
+    http.get(updater.host, updater.base() .. 'manifest.txt?t=' .. os.time(), function (res, err)
         updater.checked_at = os.time();
         local m = res and res.status == 200 and updater.parse_manifest(res.body) or nil;
         if (m == nil) then
             updater.state = 'error';
-            updater.error = err and ('could not reach GitHub (' .. tostring(err) .. '). The repository must be public.')
-                or 'the update list on GitHub could not be read';
+            updater.error = 'could not read the update list from GitHub' .. (err and (' (' .. tostring(err) .. ')') or '') .. '. Try again in a few minutes.';
         else
             updater.latest = m;
             updater.state = updater.compare(m.version, current) > 0 and 'available' or 'current';
         end
         if (cb) then cb(updater.state); end
+    end);
+end
+
+function updater.check(http, current, cb)
+    if (updater.state == 'checking' or updater.state == 'downloading' or updater.state == 'installing') then return; end
+    updater.state, updater.error = 'checking', nil;
+    http.get(updater.api_host, '/repos' .. updater.repo .. 'branches/' .. updater.branch, function (res)
+        -- When the API can't be reached (or its hourly limit is used up) fall back to the branch name.
+        updater.ref = res and res.status == 200 and updater.parse_branch(res.body) or nil;
+        fetch_manifest(http, current, cb);
     end);
 end
 
@@ -141,7 +163,7 @@ function updater.install(http, addon_path, staging, cb)
         i = i + 1;
         local f = m.files[i];
         if (f == nil) then return install_all(); end
-        http.get(updater.host, updater.base .. f.path .. '?t=' .. os.time(), function (res, err)
+        http.get(updater.host, updater.base() .. f.path .. '?t=' .. os.time(), function (res, err)
             if (res == nil or res.status ~= 200) then return fail(('download of %s failed: %s'):format(f.path, tostring(err))); end
             if (#res.body ~= f.size) then
                 return fail(('%s is %d bytes, expected %d; try again in a few minutes'):format(f.path, #res.body, f.size));
