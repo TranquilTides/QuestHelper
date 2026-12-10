@@ -1,0 +1,25 @@
+version 1.1.0
+file data/missions.lua 76746
+file data/overrides.lua 540
+file data/quests.lua 111909
+file data/roe.lua 197707
+file fonts/Inter-Bold.ttf 420428
+file fonts/Inter-Regular.ttf 411640
+file fonts/Inter-SemiBold.ttf 419744
+file fonts/LICENSE-Inter.txt 4380
+file fonts/LICENSE-Rajdhani.txt 4373
+file fonts/Rajdhani-Bold.ttf 400680
+file fonts/Rajdhani-SemiBold.ttf 390340
+file lib/database.lua 7038
+file lib/http.lua 9991
+file lib/location.lua 7754
+file lib/logs.lua 6742
+file lib/owned.lua 2755
+file lib/questlog.lua 8254
+file lib/roe.lua 9179
+file lib/steps.lua 3225
+file lib/style.lua 18874
+file lib/ui.lua 76275
+file lib/updater.lua 6011
+file lib/wiki.lua 28470
+file questhelper.lua 15057

@@ -22,7 +22,7 @@
 
 addon.name      = 'questhelper';
 addon.author    = 'TranquilTides';
-addon.version   = '1.0.0';
+addon.version   = '1.1.0';
 addon.desc      = 'Shows your active quests and missions and lets you search all of them.';
 addon.link      = 'https://github.com/TranquilTides/QuestHelper';
 
@@ -38,6 +38,7 @@ local http     = require('lib.http');
 local wiki     = require('lib.wiki');
 local owned    = require('lib.owned');
 local roe      = require('lib.roe');
+local updater  = require('lib.updater');
 local json     = require('json');
 
 local PACKET_QUEST_MISSION_LOG = 0x056;
@@ -49,6 +50,7 @@ local default_settings = T{
     visible = false,
     window = T{ width = 1120, height = 660 },
     theme = 'aurora',
+    auto_update_check = true,   -- look for a new version on GitHub at load and every 6 hours
     minimized = false,
     pill = T{ x = 24, y = 220 },
     -- Expansions this server has (see lib/logs.lua). Everything on by default.
@@ -155,11 +157,62 @@ local function print_help()
         { '/qh debug',           'Print the raw mission values from the last 0x056 packets.' },
         { '/qh clear',           'Forget the cached log for this character.' },
         { '/qh wikiclear',       'Forget wiki pages loaded this session (cached files stay).' },
+        { '/qh update',          'Check GitHub for a new version and install it.' },
+        { '/qh version',         'Print the installed version and the latest on GitHub.' },
     };
     print(chat.header(addon.name):append(chat.message('Commands (/questhelper also works):')));
     for _, c in ipairs(cmds) do
         print(chat.header(addon.name):append(chat.success(c[1])):append(chat.message(' - ' .. c[2])));
     end
+end
+
+
+--[[
+* Updates from GitHub (lib/updater.lua).
+--]]
+local update = {
+    next_check = os.time() + 15,     -- first check shortly after load
+    announced  = nil,
+};
+
+local function addon_dir()
+    local p = addon.path or '';
+    if (p ~= '' and not p:match('[\\/]$')) then p = p .. '\\'; end
+    return p;
+end
+
+function update.check(manual, then_install)
+    updater.check(http, addon.version, function (state)
+        if (state == 'available') then
+            if (then_install) then return update.install(); end
+            if (manual or update.announced ~= updater.latest.version) then
+                update.announced = updater.latest.version;
+                msg(('Version %s is available (you have %s). Type /qh update or press Update in the window.'):format(updater.latest.version, addon.version));
+            end
+        elseif (manual and state == 'current') then
+            msg(('You have the latest version (%s).'):format(addon.version));
+        elseif (manual) then
+            msg('Update check failed: ' .. tostring(updater.error));
+        end
+    end);
+end
+
+function update.install()
+    if (updater.state ~= 'available') then return update.check(true, true); end
+    if (addon_dir() == '') then return msg('Update failed: the addon folder is unknown.'); end
+    msg(('Downloading version %s...'):format(updater.latest.version));
+    local staging = ('%s\\config\\addons\\%s\\update\\'):format(AshitaCore:GetInstallPath(), addon.name);
+    updater.install(http, addon_dir(), staging, function (ok, info)
+        if (ok) then
+            msg(('Installed version %s. Reloading...'):format(info));
+            settings.save();
+            settings.save('questlog');
+            settings.save('progress');
+            AshitaCore:GetChatManager():QueueCommand(1, '/addon reload ' .. addon.name);
+        else
+            msg('Update failed: ' .. tostring(info) .. '. Nothing was changed if the download failed; try /qh update again.');
+        end
+    end);
 end
 
 --[[
@@ -286,6 +339,11 @@ ashita.events.register('command', 'qh_command', function (e)
         if (qh.state.nation ~= nil) then
             msg(('nation = %d'):format(qh.state.nation));
         end
+    elseif (sub == 'update') then
+        update.install();
+    elseif (sub == 'version') then
+        msg(('Installed: %s. Latest on GitHub: %s.'):format(addon.version, updater.latest and updater.latest.version or 'checking...'));
+        if (updater.latest == nil) then update.check(true); end
     elseif (sub == 'wikiclear') then
         wiki.pages = {};
         msg('Wiki pages will be reloaded from the cache or the wiki.');
@@ -310,6 +368,11 @@ end);
 ashita.events.register('d3d_present', 'qh_present', function ()
     http.update();
 
+    if (qh.settings.auto_update_check ~= false and os.time() >= update.next_check) then
+        update.next_check = os.time() + 6 * 3600;
+        update.check(false);
+    end
+
     local was_open = ui.is_open[1];
     if (was_open) then
         owned.refresh(false);
@@ -324,6 +387,7 @@ ashita.events.register('d3d_present', 'qh_present', function ()
         save_settings = function () settings.save(); end,
         ui_settings   = qh.settings,
         roe_state     = qh.roe,
+        update        = { current = addon.version, updater = updater, check = function () update.check(true); end, install = update.install },
         addon_path    = addon.path,
     });
 

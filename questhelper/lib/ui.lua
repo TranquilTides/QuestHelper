@@ -337,6 +337,31 @@ local function draw_header(dl, state, x, y, w, counts)
         ui.settings_open = not ui.settings_open;
     end
     bx = bx - bs - 6;
+    -- Update available / in progress.
+    local up = ctx and ctx.update;
+    local ust = up and up.updater and up.updater.state;
+    if (ust == 'available' or ust == 'downloading' or ust == 'installing' or ust == 'done') then
+        local label;
+        if (ust == 'available') then
+            label = 'UPDATE ' .. up.updater.latest.version;
+        elseif (ust == 'downloading') then
+            label = ('UPDATING %d/%d'):format(up.updater.progress.done, up.updater.progress.total);
+        else
+            label = 'RELOADING';
+        end
+        local uw = K.button_width(label, 'rotate-right', F.disp, T.small);
+        local ux = bx - uw + bs - 4;
+        if (K.button(dl, '##qh_update', ux, by + 2, uw, bs - 4, label, P.ok, ust == 'available' and 'solid' or 'ghost', 'rotate-right', F.disp, T.small)
+            and ust == 'available') then
+            up.install();
+        end
+        if (imgui.IsItemHovered() and ust == 'available') then
+            K.push_font(F.text, T.small);
+            imgui.SetTooltip(('Download version %s from GitHub, install it and reload the addon.'):format(up.updater.latest.version));
+            imgui.PopFont();
+        end
+        bx = ux - bs - 6 + 4;
+    end
     if (busy) then
         spinner(dl, bx + bs / 2, by + bs / 2, 8, P.cyan);
     elseif (K.icon_button(dl, '##qh_refresh', bx, by, bs, 'rotate-right', P.dim, 'Reload the wiki page of the selected entry', 'R')) then
@@ -1132,11 +1157,48 @@ local function draw_settings(dl, x, y, w, h)
     end
     cy = cy + 10;
 
+    -- Updates.
+    local up = ctx and ctx.update;
+    if (up ~= nil and up.updater ~= nil) then
+        local u = up.updater;
+        cy = K.section(cdl, ix, cy, iw, 'UPDATES', 'rotate-right');
+        local status;
+        if (u.state == 'checking') then status = 'Checking GitHub...';
+        elseif (u.state == 'current') then status = ('You have the latest version (%s).'):format(up.current);
+        elseif (u.state == 'available') then status = ('Version %s is available (you have %s).'):format(u.latest.version, up.current);
+        elseif (u.state == 'downloading') then status = ('Downloading %d of %d files...'):format(u.progress.done, u.progress.total);
+        elseif (u.state == 'installing') then status = 'Installing...';
+        elseif (u.state == 'done') then status = 'Installed. Reloading the addon...';
+        elseif (u.state == 'error') then status = 'Update check failed: ' .. tostring(u.error);
+        else status = ('Installed version %s. Not checked yet.'):format(up.current); end
+        cy = cy + draw_wrapped(cdl, ix, cy, status, u.state == 'error' and P.warn or (u.state == 'available' and P.ok or P.text), F.semi, T.small, iw) + 8;
+        local bx2 = ix;
+        local cw = K.button_width('Check now', 'magnifying-glass');
+        if (K.button(cdl, '##qh_upd_check', bx2, cy, cw, 30, 'Check now', P.accent, 'ghost', 'magnifying-glass')) then up.check(); end
+        bx2 = bx2 + cw + 8;
+        if (u.state == 'available') then
+            local iw2 = K.button_width('Install update', 'rotate-right');
+            if (K.button(cdl, '##qh_upd_install', bx2, cy, iw2, 30, 'Install update', P.ok, 'solid', 'rotate-right')) then up.install(); end
+        end
+        cy = cy + 40;
+        local us = ctx.ui_settings;
+        if (us ~= nil) then
+            local on = us.auto_update_check ~= false;
+            imgui.SetCursorScreenPos({ ix, cy });
+            local pressed, _, hv = K.hit('##qh_upd_auto', iw, 26);
+            if (pressed) then us.auto_update_check = not on; on = not on; save_settings(); end
+            switch(cdl, ix, cy + 13, on, hv);
+            K.text_mid(cdl, ix + 48, cy + 13, 'Check for updates when the addon loads and every 6 hours', mix(P.dim, P.text, hv), F.text, T.small);
+            cy = cy + 36;
+        end
+        cy = cy + 6;
+    end
+
     cy = K.section(cdl, ix, cy, iw, 'ABOUT', 'circle-info');
     local about = {
         ('QuestHelper %s. Reads your quest and mission log from the game and shows walkthroughs from BG Wiki, falling back to FFXIclopedia.'):format(addon and addon.version or ''),
         'The game does not tell the client which step of a quest you are on, so the current step is a guess from the key items and items you own. Click a step to set it yourself.',
-        'Commands: /qh, /qh search <text>, /qh status, /qh wikiclear.',
+        'Commands: /qh, /qh search <text>, /qh status, /qh update, /qh version, /qh wikiclear.',
         'Fonts: Inter and Rajdhani, SIL Open Font License 1.1. Look inspired by the CatsEyeXI VanaCore Auction House.',
     };
     for _, line in ipairs(about) do

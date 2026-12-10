@@ -171,5 +171,52 @@ check(rs.sparks == 2000 and rs.accolades == 15215 and rs.deeds == 3, 'RoE 0x113:
 check(roe.completed_count(rs) == 4, 'RoE number completed: ' .. roe.completed_count(rs));
 check(roe.reward_text(roe.by_id[1]):find('Strip of Meat Jerky x6', 1, true) ~= nil, 'RoE reward text');
 
+-- Updater: manifest, versions, and an install into a scratch folder with a fake download.
+local updater = require('lib.updater');
+check(updater.compare('1.10.0', '1.9.9') == 1 and updater.compare('1.0', '1.0.0') == 0 and updater.compare('0.9', '1.0') == -1, 'version compare');
+local mf = io.open('questhelper/manifest.txt', 'rb'):read('*a');
+local m = updater.parse_manifest(mf);
+local mainsrc = io.open('questhelper/questhelper.lua', 'rb'):read('*a');
+check(m ~= nil and m.version == mainsrc:match("addon%.version%s*=%s*'([^']+)'"), 'manifest version matches questhelper.lua (run tools/make_manifest.py)');
+local stale = {};
+for _, f in ipairs(m and m.files or {}) do
+    local h = io.open('questhelper/' .. f.path, 'rb');
+    local size = h and #h:read('*a') or -1;
+    if (h) then h:close(); end
+    if (size ~= f.size) then stale[#stale + 1] = f.path; end
+end
+check(#stale == 0, 'manifest sizes match the files (run tools/make_manifest.py): ' .. table.concat(stale, ', '));
+check(m.files[#m.files].path == 'questhelper.lua', 'questhelper.lua is installed last');
+check(updater.parse_manifest('version 2\nfile ../evil.lua 3\nfile C:/x.lua 3\nfile ok.lua 3') .files[1].path == 'ok.lua', 'manifest rejects paths outside the addon folder');
+
+-- Fake Ashita filesystem and a fake GitHub.
+ashita = ashita or {};
+ashita.fs = ashita.fs or {};
+ashita.fs.create_directory = function (d) os.execute('mkdir -p "' .. d:gsub('\\', '/') .. '"'); end
+local scratch = os.tmpname(); os.remove(scratch);
+local addon_dir, staging = scratch .. '/addon/', scratch .. '/staging/';
+os.execute('mkdir -p "' .. addon_dir .. '"');
+local real_open = io.open;
+io.open = function (p, mode) return real_open((p:gsub('\\', '/')), mode); end
+local remote = { ['manifest.txt'] = 'version 9.0.0\nfile lib/new.lua 5\nfile questhelper.lua 4\n', ['lib/new.lua'] = 'hello', ['questhelper.lua'] = 'main' };
+local fake_http = { get = function (host, path, cb)
+    local file = path:match('/questhelper/([^?]+)');
+    cb(remote[file] and { status = 200, body = remote[file] } or nil, 'not found');
+end };
+local result;
+updater.check(fake_http, '1.1.0', function (st) result = st; end);
+check(result == 'available' and updater.latest.version == '9.0.0', 'update check finds a newer version');
+local ok_install, info;
+updater.install(fake_http, addon_dir, staging, function (ok, i) ok_install, info = ok, i; end);
+local got = real_open(addon_dir .. 'lib/new.lua', 'rb');
+check(ok_install and got ~= nil and got:read('*a') == 'hello', 'install writes the new files into the addon folder');
+if (got) then got:close(); end
+remote['lib/new.lua'] = 'truncated';
+updater.state = 'available';
+updater.install(fake_http, addon_dir, staging, function (ok, i) ok_install, info = ok, i; end);
+check(ok_install == false and tostring(info):find('expected 5', 1, true) ~= nil, 'a file with the wrong size stops the update');
+io.open = real_open;
+os.execute('rm -rf "' .. scratch .. '"');
+
 print(failures == 0 and 'ALL PASSED' or (failures .. ' FAILED'));
 os.exit(failures == 0 and 0 or 1);

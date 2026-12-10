@@ -32,6 +32,10 @@ quests and missions in its own window and lets you search every quest and missio
   Sparks, Unity Accolades, Deeds and Number Completed (packets 0x110 / 0x113; the addon asks
   for currencies with 0x10F at most once a minute while the tab is open). Record data comes from LandSandBoat (`tools/gen_roe.py`). Servers that turn
   RoE off send nothing, and the tab says so.
+- **Updates from GitHub**: the addon checks this repository's `questhelper/manifest.txt` when it
+  loads and every 6 hours (switch under the gear), says in chat when a new version is out, and
+  `/qh update` or the header's Update button downloads it, checks every file's size, installs it
+  and reloads the addon. After changing files, run `python3 tools/make_manifest.py`.
 - **Current step**: active quests and missions show which walkthrough step you are on, both
   in the details pane and under each entry on the Active tab. See below for how it is worked out.
 - **Expansions tab**: turn off expansions your server does not have (for example a level 75
@@ -57,6 +61,8 @@ quests and missions in its own window and lets you search every quest and missio
 | `/qh debug` | Print the raw mission values from the log packets |
 | `/qh clear` | Forget the cached log for this character |
 | `/qh wikiclear` | Reload wiki pages (from the disk cache, or the wiki) |
+| `/qh update` | Check GitHub for a new version and install it |
+| `/qh version` | Show the installed and latest versions |
 
 ## How it reads your log
 

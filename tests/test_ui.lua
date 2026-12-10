@@ -203,7 +203,24 @@ pressed['##qh_exp_75'] = true;
 frame('level 75 preset');
 pressed['##qh_exp_75'] = nil;
 check(settings.expansions.abyssea == false and settings.expansions.toau == true, 'level 75 preset applied');
+local installs = 0;
+ctx.update = { current = '1.1.0', updater = { state = 'available', latest = { version = '1.2.0' }, progress = { done = 0, total = 0 } },
+    check = function () end, install = function () installs = installs + 1; end };
+pressed['##qh_update'] = true;
+frame('header update button');
+pressed['##qh_update'] = nil;
+check(installs == 1, 'header Update button starts the install');
+ctx.update.updater.state = 'downloading';
+ctx.update.updater.progress = { done = 3, total = 24 };
+frame('header while downloading');
 ui.settings_open = true;
+frame('settings with updates section');
+ctx.update.updater.state = 'error';
+ctx.update.updater.error = 'could not reach GitHub';
+pressed['##qh_upd_auto'] = true;
+frame('settings: update error, auto-check toggled');
+pressed['##qh_upd_auto'] = nil;
+check(settings.auto_update_check == false, 'auto-check switch saves the setting');
 for _, th in ipairs(require('lib.style').THEMES) do
     settings.theme = th.id;
     frame('settings, theme ' .. th.id);
