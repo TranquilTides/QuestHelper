@@ -232,11 +232,11 @@ function roe.completed_count(state)
     return n;
 end
 
--- Asks the server for the currencies (0x10F, header only), at most once a minute.
+-- Asks the server for the currencies (0x10F, header only), at most once every 5 minutes.
 local last_request = nil;
 function roe.request_currencies()
     local now = os.time();
-    if (last_request ~= nil and now - last_request < 60) then return false; end
+    if (last_request ~= nil and now - last_request < 300) then return false; end
     last_request = now;
     local ok = pcall(function ()
         AshitaCore:GetPacketManager():AddOutgoingPacket(0x10F, { 0x0F, 0x03, 0x00, 0x00 });

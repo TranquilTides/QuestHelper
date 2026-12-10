@@ -1416,7 +1416,12 @@ local function draw_sidebar_roe(dl, x, y, w, h, rs)
     cy = cy + draw_wrapped(cdl, x + 14, cy, 'Pick a record and use Take or Drop on its card.', P.faint, F.text, T.tiny, w - 28) + 10;
 
     cy = K.section(cdl, x + 12, cy, w - 24, 'TOTALS', 'star');
-    if (ui.tab == 'roe') then roe.request_currencies(); end   -- at most once a minute
+    -- Ask the server for currencies once each time the tab is opened (at most every 5 minutes);
+    -- some servers print a chat line for every request.
+    if (ui.tab == 'roe' and not ui.roe.asked) then
+        roe.request_currencies();
+        ui.roe.asked = true;
+    end
     local function stat(label, value)
         local v = value ~= nil and tostring(value) or '?';
         K.text(cdl, x + 14, cy, label, P.dim, F.text, T.small);
@@ -1707,6 +1712,7 @@ local function rov_items(state)
 end
 
 local function draw_window(dl, state, x, y, w, h)
+    if (ui.tab ~= 'roe' or ui.settings_open) then ui.roe.asked = false; end
     K.shadow(dl, x + 6, y + 6, w - 12, h - 12, 16, 1.2);
     K.panel(dl, x, y, w, h, P.bg, 16, P.line, 0.97);
 
