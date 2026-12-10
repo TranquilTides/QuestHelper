@@ -95,6 +95,25 @@ function database.load()
         end
     end
 
+    -- Rhapsodies of Vana'diel: story order, numbers and names from data/rov.lua.
+    database.rov, database.rov_chapters = {}, {};
+    local rov = safe_require('data.rov');
+    if (type(rov) == 'table' and type(rov.missions) == 'table') then
+        database.rov_chapters = rov.chapters or {};
+        for _, r in ipairs(rov.missions) do
+            local e = database.by_key[key('m', 13, r.id)];
+            if (e ~= nil) then
+                if (m_over[('13:%d'):format(r.id)] == nil) then
+                    e.name, e.wiki, e.approx = r.name, r.wiki, false;
+                    e.label = 'RoV ' .. r.num;
+                    e.search = build_search_text(e) .. ' ' .. e.log_short:lower();
+                end
+                e.rov = r;
+                database.rov[#database.rov + 1] = e;
+            end
+        end
+    end
+
     return #database.quests, #database.missions;
 end
 

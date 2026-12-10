@@ -25,7 +25,7 @@ local u32, mix = K.u32, K.mix;
 local ui = {
     is_open       = { false },
     selected      = nil,          -- selected database entry
-    tab           = 'active',     -- 'active' | 'search' | 'expansions'
+    tab           = 'active',     -- 'active' | 'search' | 'roe' | 'rov' | 'expansions'
     settings_open = false,
     group         = 'all',        -- active tab sidebar: 'all' | 'missions' | quest log id
     search        = {
@@ -43,6 +43,11 @@ local ui = {
         status   = 'current',     -- 'current' | 'complete' | 'open' | 'any'
         cat      = nil,
         selected = nil,
+    },
+    rov           = {
+        show     = 'todo',        -- 'todo' | 'all' | 'done'
+        chapter  = 0,             -- 0 = every chapter
+        picked   = false,         -- the current mission was selected on first visit
     },
     open_sections = {},           -- collapsed/expanded wiki sections by title
     exp_version   = 0,
@@ -381,6 +386,7 @@ local TABS = {
     { id = 'active',     label = 'ACTIVE',     icon = 'list-check' },
     { id = 'search',     label = 'SEARCH',     icon = 'magnifying-glass' },
     { id = 'roe',        label = 'RoE',        icon = 'star' },
+    { id = 'rov',        label = 'RoV',        icon = 'music' },
     { id = 'expansions', label = 'EXPANSIONS', icon = 'layer-group' },
 };
 
@@ -397,6 +403,9 @@ local function draw_tabs(dl, x, y, w, counts)
             extra = K.pill(nil, 0, 0, pill, P.accent, P.ink) + 8;
         elseif (tab.id == 'roe' and (counts.roe or 0) > 0) then
             pill = tostring(counts.roe);
+            extra = K.pill(nil, 0, 0, pill, P.accent, P.ink) + 8;
+        elseif (tab.id == 'rov' and counts.rov ~= nil) then
+            pill = counts.rov;
             extra = K.pill(nil, 0, 0, pill, P.accent, P.ink) + 8;
         end
         local tw = iw + lw + extra + 16;
@@ -940,6 +949,24 @@ local function draw_details(dl, state, x, y, w, h)
 
     if (e.note ~= nil) then
         cy = cy + draw_wrapped(cdl, ix, cy, e.note, P.dim, F.text, T.small, iw) + 8;
+    end
+    if (e.rov ~= nil) then
+        local r, kw = e.rov, 104;
+        local chap = database.rov_chapters[r.chapter];
+        local rows = {
+            { 'Chapter', ('%d%s'):format(r.chapter, chap and ('  /  ' .. chap) or '') },
+            { 'Type', r.type },
+            { 'Reward', r.reward },
+            { 'Needs first', r.needs },
+        };
+        for _, kv in ipairs(rows) do
+            if (kv[2] ~= nil and kv[2] ~= '') then
+                K.text(cdl, ix, cy, kv[1], P.faint, F.semi, T.small);
+                local col = kv[1] == 'Needs first' and P.warn or P.text;
+                cy = cy + math.max(18, draw_wrapped(cdl, ix + kw, cy, kv[2], col, F.text, T.small, iw - kw)) + 6;
+            end
+        end
+        cy = cy + 6;
     end
 
     -- Buttons.
@@ -1561,13 +1588,133 @@ local function draw_roe_details(dl, rs, x, y, w, h)
     end_child();
 end
 
+-------------------------------------------------------------------------------
+-- Rhapsodies of Vana'diel tab.
+-------------------------------------------------------------------------------
+local ROV_SHOW = { { 'todo', 'Still to do' }, { 'all', 'Whole story' }, { 'done', 'Done' } };
+
+-- Where the character is in the RoV story.
+local function rov_progress(state)
+    local p = { list = database.rov, done = 0, current = nil, known = false, chapters = {} };
+    local m = state.missions[13];
+    p.known = m ~= nil and m.progress == true and m.current ~= nil;
+    for _, e in ipairs(p.list) do
+        local c = p.chapters[e.rov.chapter] or { total = 0, done = 0 };
+        p.chapters[e.rov.chapter] = c;
+        c.total = c.total + 1;
+        local s = status_of(state, e);
+        if (s == 'current') then
+            p.current = e;
+        elseif (s == 'complete') then
+            p.done = p.done + 1;
+            c.done = c.done + 1;
+        end
+    end
+    p.finished = p.known and p.current == nil and p.done == #p.list and #p.list > 0;
+    return p;
+end
+
+local function draw_sidebar_rov(dl, x, y, w, h, state, p)
+    local st = ui.rov;
+    K.panel(dl, x, y, w, h, P.glass, 12);
+    imgui.SetCursorScreenPos({ x, y });
+    local cdl = begin_child('##qh_side_rov', w, h);
+    local cy = y + 10 - imgui.GetScrollY();
+    local rx, rw = x + 8, w - 16;
+    local total = #p.list;
+
+    cy = K.section(cdl, x + 12, cy, w - 24, 'PROGRESS', 'crown');
+    local now;
+    if (not p.known) then
+        now = 'Not started';
+    elseif (p.finished) then
+        now = 'Story complete';
+    elseif (p.current ~= nil) then
+        now = 'Now on ' .. p.current.rov.num;
+    else
+        now = 'Not started';
+    end
+    K.text(cdl, x + 14, cy, now, p.current and P.gold or P.text, F.semi, T.small);
+    cy = cy + 22;
+    if (p.current ~= nil) then
+        cy = cy + draw_wrapped(cdl, x + 14, cy, p.current.name, P.dim, F.text, T.tiny, w - 28) + 6;
+    end
+    local bw = w - 28;
+    local frac = total > 0 and p.done / total or 0;
+    cdl:AddRectFilled({ x + 14, cy }, { x + 14 + bw, cy + 6 }, u32(P.well), 3);
+    cdl:AddRectFilledMultiColor({ x + 14, cy }, { x + 14 + math.max(3, bw * frac), cy + 6 },
+        u32(P.gold), u32(P.accent2), u32(P.accent2), u32(P.gold));
+    cy = cy + 12;
+    K.text(cdl, x + 14, cy, ('%d of %d done'):format(p.done, total), P.faint, F.text, T.tiny);
+    cy = cy + 20;
+    if (p.current ~= nil) then
+        local bwid = K.button_width('Show current', 'circle-dot');
+        if (K.button(cdl, '##qh_rov_cur', x + 14, cy, math.min(bwid, w - 28), 28, 'Show current', P.accent, 'ghost', 'circle-dot')) then
+            ui.selected = p.current;
+            st.show, st.chapter = 'todo', 0;
+        end
+        cy = cy + 38;
+    end
+
+    cy = K.section(cdl, x + 12, cy, w - 24, 'SHOW', 'flag');
+    local counts = { all = total, done = p.done, todo = total - p.done };
+    for _, s in ipairs(ROV_SHOW) do
+        if (side_row(cdl, '##qh_rov_s_' .. s[1], rx, cy, rw, s[2], st.show == s[1], counts[s[1]])) then st.show = s[1]; end
+        cy = cy + 30;
+    end
+    cy = cy + 6;
+    cy = K.section(cdl, x + 12, cy, w - 24, 'CHAPTERS', 'book-open');
+    if (side_row(cdl, '##qh_rov_c0', rx, cy, rw, 'All chapters', st.chapter == 0)) then st.chapter = 0; end
+    cy = cy + 30;
+    for n = 1, 3 do
+        local c = p.chapters[n];
+        if (c ~= nil) then
+            local name = ('%d. %s'):format(n, database.rov_chapters[n] or ('Chapter ' .. n));
+            if (side_row(cdl, '##qh_rov_c' .. n, rx, cy, rw, name, st.chapter == n, ('%d/%d'):format(c.done, c.total))) then
+                st.chapter = n;
+            end
+            cy = cy + 30;
+        end
+    end
+    imgui.SetCursorScreenPos({ x, cy + 6 });
+    imgui.Dummy({ 1, 1 });
+    end_child();
+end
+
+local function rov_items(state)
+    local st = ui.rov;
+    local items, n, last = {}, 0, nil;
+    for _, e in ipairs(database.rov) do
+        local r = e.rov;
+        local s = status_of(state, e);
+        local keep = (st.show == 'all') or (st.show == 'done' and s == 'complete') or (st.show == 'todo' and s ~= 'complete');
+        if (keep and (st.chapter == 0 or st.chapter == r.chapter)) then
+            if (r.chapter ~= last) then
+                items[#items + 1] = { header = ('CHAPTER %d  /  %s'):format(r.chapter, (database.rov_chapters[r.chapter] or ''):upper()) };
+                last = r.chapter;
+            end
+            local sub, col = r.type, P.faint;
+            if (r.needs ~= nil and s ~= 'complete') then
+                sub, col = 'Needs first: ' .. r.needs, P.warn;
+            elseif (r.reward ~= nil) then
+                sub = r.type .. '  /  ' .. r.reward;
+            end
+            items[#items + 1] = { e = e, sub = sub, sub_color = col };
+            n = n + 1;
+        end
+    end
+    return items, ('%d mission%s'):format(n, n == 1 and '' or 's');
+end
+
 local function draw_window(dl, state, x, y, w, h)
     K.shadow(dl, x + 6, y + 6, w - 12, h - 12, 16, 1.2);
     K.panel(dl, x, y, w, h, P.bg, 16, P.line, 0.97);
 
     local rows = active_rows(state);
     local rs = roe_state();
-    local counts = { total = #rows, quests = 0, missions = 0, roe = #rs.active };
+    local rp = rov_progress(state);
+    local counts = { total = #rows, quests = 0, missions = 0, roe = #rs.active,
+        rov = rp.current and rp.current.rov.num or (rp.finished and 'DONE' or nil) };
     for _, r in ipairs(rows) do
         if (r.group == 'missions') then counts.missions = counts.missions + 1; else counts.quests = counts.quests + 1; end
     end
@@ -1608,6 +1755,27 @@ local function draw_window(dl, state, x, y, w, h)
         end
         draw_list(dl, state, lx, by, list_w, bh, items, caption:upper(), empty);
         draw_roe_details(dl, rs, dx, by, detail_w, bh);
+        return;
+    end
+
+    if (ui.tab == 'rov') then
+        if (not ui.rov.picked or ui.selected == nil or ui.selected.rov == nil) then
+            ui.selected = rp.current or database.rov[1];
+            ui.rov.picked = true;
+        end
+        draw_sidebar_rov(dl, bx, by, side_w, bh, state, rp);
+        local items, caption = rov_items(state);
+        local empty;
+        if (#database.rov == 0) then
+            empty = 'The Rhapsodies of Vana\'diel mission list is missing (data/rov.lua).';
+        elseif (ui.rov.show == 'done') then
+            empty = rp.known and 'No Rhapsodies of Vana\'diel missions done yet.'
+                or 'No mission data yet. The game sends your mission log when you log in or change zones, so zone once with the addon loaded.';
+        else
+            empty = 'Every mission here is done.';
+        end
+        draw_list(dl, state, lx, by, list_w, bh, items, caption:upper(), empty);
+        draw_details(dl, state, dx, by, detail_w, bh);
         return;
     end
 

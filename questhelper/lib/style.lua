@@ -132,7 +132,7 @@ local FA = {
     ['circle-info'] = 0xF05A, ['triangle-exclamation'] = 0xF071, ['hourglass-half'] = 0xF252,
     crown = 0xF521, compass = 0xF14E, star = 0xF005, ['wand-magic-sparkles'] = 0xE2CA,
     ['circle-dot'] = 0xF192, ['square-check'] = 0xF14A, square = 0xF0C8, palette = 0xF53F,
-    user = 0xF007, ['map'] = 0xF279,
+    user = 0xF007, ['map'] = 0xF279, music = 0xF001,
 };
 local fa_cache = {};
 local function fa(name)

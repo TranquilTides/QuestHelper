@@ -254,6 +254,27 @@ ui.set_minimized(true);
 ui.toggle();
 check(ui.is_open[1] and not ui.is_minimized(), '/qh restores from the pill');
 
+-- RoV tab: character on 2-8 (mission id 60).
+state.missions[13].current = 60;
+state.missions[13].progress = true;
+ui.settings_open = false;
+ui.selected = nil;
+ui.tab = 'rov';
+frame('rov tab');
+check(ui.selected == database.mission(13, 60), 'rov tab selects the current mission');
+check(questlog.mission_status(state, 13, 56) == 'complete', 'earlier RoV missions count as done');
+ui.rov.show = 'all'; ui.rov.chapter = 3;
+frame('rov tab, chapter 3, whole story');
+ui.rov.show = 'done'; ui.rov.chapter = 0;
+frame('rov tab, done');
+pressed['##qh_rov_cur'] = true;
+ui.selected = database.mission(13, 0);
+frame('rov show current');
+pressed['##qh_rov_cur'] = nil;
+check(ui.selected == database.mission(13, 60) and ui.rov.show == 'todo', 'Show current jumps back to the current mission');
+state.missions[13].current = nil; state.missions[13].progress = false;
+frame('rov tab, no data');
+
 -- An error inside a child must not leave the child open.
 local orig = database.search;
 database.search = function () error('boom'); end

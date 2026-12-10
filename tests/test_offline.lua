@@ -101,6 +101,10 @@ check(m ~= nil and m.label == 'Promathia 3-2', 'mission lookup by log/id');
 -- Expansion tags and filter.
 local logs = require('lib.logs');
 check(database.mission(6, 318).exp == 'cop', 'CoP mission tagged cop');
+check(#database.rov == 94 and database.rov[1].rov.num == '1-1' and database.rov[94].rov.num == '3-35', 'RoV story order loaded (94 missions)');
+check(database.mission(13, 60).label == 'RoV 2-8' and database.mission(13, 60).name == 'The Endless Sky' and not database.mission(13, 60).approx, 'RoV numbers from the wiki table');
+check(database.mission(13, 68).name == 'Prime Number' and database.mission(13, 70).rov.reward:find('Crimson') ~= nil, 'RoV names corrected');
+check(database.search('rov 3-34', { kind = 'm' })[1] == database.mission(13, 224), 'search finds RoV by number');
 check(database.quest(6, 5) ~= nil and database.quest(6, 5).exp == 'toau', 'Aht Urhgan quest tagged toau');
 for _, l in ipairs(logs.missions) do
     check(logs.expansion_by_key[l.exp] ~= nil, 'mission log ' .. l.key .. ' has a known expansion');
