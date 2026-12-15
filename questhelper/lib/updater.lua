@@ -1,22 +1,20 @@
 --[[
-* QuestHelper - updates from GitHub.
+* QuestHelper - updates from the TranquilXI update server.
 *
-* Asks the GitHub API for the newest commit on main, then reads questhelper/manifest.txt
-* at that exact commit from raw.githubusercontent.com (a file under the branch name can be
-* cached for 5 minutes, a file under a commit id never changes), compares its version with the running one, and on request
-* downloads every file it lists into a staging folder, checks each file's size, then copies
-* them over the addon folder (questhelper.lua last) and reloads the addon.
+* Reads https://tranquilxi.com/dl/questhelper/manifest.txt (the newest version and its
+* files), compares its version with the running one, and on request downloads every file
+* it lists from that version's own folder (/dl/questhelper/<version>/, never changed once
+* published) into a staging folder, checks each file's size, then copies them over the
+* addon folder (questhelper.lua last) and reloads the addon.
+* The server publishes main from GitHub by itself, so no GitHub account or token is needed.
 * Downloads go through lib/http (Windows curl.exe under VanaCore).
 *
 * Licensed under the GNU GPL v3 (see LICENSE).
 --]]
 
 local updater = {
-    host    = 'raw.githubusercontent.com',
-    repo    = '/TranquilTides/QuestHelper/',
-    branch  = 'main',
-    api_host = 'api.github.com',
-    ref     = nil,      -- commit id of main found by the last check (nil = use the branch name)
+    host    = 'tranquilxi.com',
+    path    = '/dl/questhelper/',
     page    = 'https://github.com/TranquilTides/QuestHelper',
     state   = 'idle',   -- idle | checking | current | available | downloading | installing | done | error
     latest  = nil,      -- parsed manifest { version, files = { { path, size } } }
@@ -54,43 +52,30 @@ function updater.parse_manifest(text)
     return m;
 end
 
+-- Where a version's files are: /dl/questhelper/<version>/ (a published folder never changes).
+function updater.base()
+    return updater.path .. (updater.latest and updater.latest.version or '') .. '/';
+end
+
 --[[
-* Checks GitHub for a newer version.
+* Checks the update server for a newer version.
 * cb(state) is called when done: 'current', 'available' or 'error'.
 --]]
-function updater.base()
-    return updater.repo .. (updater.ref or updater.branch) .. '/questhelper/';
-end
-
--- The commit id from the GitHub API's branch answer ({"name":"main","commit":{"sha":"..."}).
-function updater.parse_branch(body)
-    local sha = tostring(body or ''):match('"sha"%s*:%s*"(%x+)"');
-    if (sha ~= nil and #sha == 40) then return sha; end
-    return nil;
-end
-
-local function fetch_manifest(http, current, cb)
-    http.get(updater.host, updater.base() .. 'manifest.txt?t=' .. os.time(), function (res, err)
+function updater.check(http, current, cb)
+    if (updater.state == 'checking' or updater.state == 'downloading' or updater.state == 'installing') then return; end
+    updater.state, updater.error = 'checking', nil;
+    http.get(updater.host, updater.path .. 'manifest.txt?t=' .. os.time(), function (res, err)
         updater.checked_at = os.time();
         local m = res and res.status == 200 and updater.parse_manifest(res.body) or nil;
         if (m == nil) then
             updater.state = 'error';
-            updater.error = 'could not read the update list from GitHub' .. (err and (' (' .. tostring(err) .. ')') or '') .. '. Try again in a few minutes.';
+            local why = err or (res and ('HTTP ' .. tostring(res.status))) or nil;
+            updater.error = 'could not read the update list from ' .. updater.host .. (why and (' (' .. tostring(why) .. ')') or '') .. '. Try again in a few minutes.';
         else
             updater.latest = m;
             updater.state = updater.compare(m.version, current) > 0 and 'available' or 'current';
         end
         if (cb) then cb(updater.state); end
-    end);
-end
-
-function updater.check(http, current, cb)
-    if (updater.state == 'checking' or updater.state == 'downloading' or updater.state == 'installing') then return; end
-    updater.state, updater.error = 'checking', nil;
-    http.get(updater.api_host, '/repos' .. updater.repo .. 'branches/' .. updater.branch, function (res)
-        -- When the API can't be reached (or its hourly limit is used up) fall back to the branch name.
-        updater.ref = res and res.status == 200 and updater.parse_branch(res.body) or nil;
-        fetch_manifest(http, current, cb);
     end);
 end
 
