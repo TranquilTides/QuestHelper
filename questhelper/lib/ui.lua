@@ -375,7 +375,7 @@ local function draw_header(dl, state, x, y, w, counts)
         end
         if (imgui.IsItemHovered() and ust == 'available') then
             K.push_font(F.text, T.small);
-            imgui.SetTooltip(('Download version %s from GitHub, install it and reload the addon.'):format(up.updater.latest.version));
+            imgui.SetTooltip(('Download version %s from tranquilxi.com, install it and reload the addon.'):format(up.updater.latest.version));
             imgui.PopFont();
         end
         bx = ux - bs - 6 + 4;
@@ -1261,7 +1261,7 @@ local function draw_settings(dl, x, y, w, h)
         local u = up.updater;
         cy = K.section(cdl, ix, cy, iw, 'UPDATES', 'rotate-right');
         local status;
-        if (u.state == 'checking') then status = 'Checking GitHub...';
+        if (u.state == 'checking') then status = 'Checking tranquilxi.com...';
         elseif (u.state == 'current') then status = ('You have the latest version (%s).'):format(up.current);
         elseif (u.state == 'available') then status = ('Version %s is available (you have %s).'):format(u.latest.version, up.current);
         elseif (u.state == 'downloading') then status = ('Downloading %d of %d files...'):format(u.progress.done, u.progress.total);

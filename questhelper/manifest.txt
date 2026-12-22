@@ -21,7 +21,7 @@ file lib/questlog.lua 8254
 file lib/roe.lua 9187
 file lib/steps.lua 3225
 file lib/style.lua 18890
-file lib/ui.lua 87262
-file lib/updater.lua 7046
+file lib/ui.lua 87278
+file lib/updater.lua 6452
 file lib/wiki.lua 28470
-file questhelper.lua 15057
+file questhelper.lua 15115

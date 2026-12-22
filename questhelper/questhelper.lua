@@ -50,7 +50,7 @@ local default_settings = T{
     visible = false,
     window = T{ width = 1120, height = 660 },
     theme = 'aurora',
-    auto_update_check = true,   -- look for a new version on GitHub at load and every 6 hours
+    auto_update_check = true,   -- look for a new version on tranquilxi.com at load and every 6 hours
     minimized = false,
     pill = T{ x = 24, y = 220 },
     -- Expansions this server has (see lib/logs.lua). Everything on by default.
@@ -157,8 +157,8 @@ local function print_help()
         { '/qh debug',           'Print the raw mission values from the last 0x056 packets.' },
         { '/qh clear',           'Forget the cached log for this character.' },
         { '/qh wikiclear',       'Forget wiki pages loaded this session (cached files stay).' },
-        { '/qh update',          'Check GitHub for a new version and install it.' },
-        { '/qh version',         'Print the installed version and the latest on GitHub.' },
+        { '/qh update',          'Check tranquilxi.com for a new version and install it.' },
+        { '/qh version',         'Print the installed version and the latest on tranquilxi.com.' },
     };
     print(chat.header(addon.name):append(chat.message('Commands (/questhelper also works):')));
     for _, c in ipairs(cmds) do
@@ -168,7 +168,7 @@ end
 
 
 --[[
-* Updates from GitHub (lib/updater.lua).
+* Updates from the tranquilxi.com update server (lib/updater.lua).
 --]]
 local update = {
     next_check = os.time() + 15,     -- first check shortly after load
@@ -342,7 +342,7 @@ ashita.events.register('command', 'qh_command', function (e)
     elseif (sub == 'update') then
         update.install();
     elseif (sub == 'version') then
-        msg(('Installed: %s. Latest on GitHub: %s.'):format(addon.version, updater.latest and updater.latest.version or 'checking...'));
+        msg(('Installed: %s. Latest on tranquilxi.com: %s.'):format(addon.version, updater.latest and updater.latest.version or 'checking...'));
         if (updater.latest == nil) then update.check(true); end
     elseif (sub == 'wikiclear') then
         wiki.pages = {};
