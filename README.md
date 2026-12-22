@@ -10,7 +10,8 @@ quests and missions in its own window and lets you search every quest and missio
   gear button. The minimize button in the header shrinks the window to a small "QH" pill:
   click it to restore, drag it to move it (position saved per character). Fonts are Inter and Rajdhani (SIL Open Font License, see `questhelper/fonts/`).
 - **Active tab**: your current nation and expansion missions, and your active quests grouped
-  by quest log (San d'Oria, Bastok, Jeuno, Aht Urhgan, Adoulin, and so on).
+  by quest log (San d'Oria, Bastok, Jeuno, Aht Urhgan, Adoulin, and so on). Pick one expansion
+  in the sidebar to see only that one; the Search tab has the same choice.
 - **Search tab**: search all quests and missions by name, area, mission number
   (for example `promathia 3-2`) or NPC name. Filter by quests/missions, by log, and by
   status (active, completed, not started).
