@@ -98,6 +98,37 @@ check(#r == 2, 'status filter: 2 active San d\'Oria quests');
 local m = database.mission(6, 318);
 check(m ~= nil and m.label == 'Promathia 3-2', 'mission lookup by log/id');
 
+-- Progression order: every entry has a place, and follow-ups come after what they need.
+local seen_order = {};
+for _, list in ipairs({ database.quests, database.missions }) do
+    for _, e in ipairs(list) do
+        if (e.order == nil or seen_order[e.order]) then check(false, 'no unique place for ' .. e.name); break; end
+        seen_order[e.order] = true;
+    end
+end
+local listed = require('data.order');
+for log, ids in pairs(listed) do
+    for _, id in ipairs(ids) do
+        if (database.quest(log, id) == nil) then check(false, ('order.lua lists unknown quest %d:%d'):format(log, id)); end
+    end
+end
+local function before(la, a, lb, b, what)
+    check(database.quest(la, a).order < database.quest(lb, b).order, 'progression: ' .. what);
+end
+before(3, 128, 3, 129, 'limit breaks in level order');
+before(2, 66, 2, 67, 'The Three Magi before Recollections');
+before(2, 67, 2, 68, 'Recollections before The Root of the Problem');
+before(3, 27, 3, 124, 'Gobbiebag Part I before Part X');
+r = database.search('', { kind = 'q', log = 2, limit = 1000 });
+local sorted = true;
+for i = 2, #r do if (r[i - 1].order > r[i].order) then sorted = false; end end
+check(#r > 80 and sorted and r[1].name == 'Hat in Hand', 'browsing a log lists it in progression order');
+r = database.search('gobbiebag', { kind = 'q' });
+check(#r == 10 and r[1].id == 27 and r[10].id == 124, 'searching keeps progression order');
+for i = 2, #database.rov do
+    if (database.rov[i - 1].order > database.rov[i].order) then check(false, 'RoV story order'); break; end
+end
+
 -- Expansion tags and filter.
 local logs = require('lib.logs');
 check(database.mission(6, 318).exp == 'cop', 'CoP mission tagged cop');

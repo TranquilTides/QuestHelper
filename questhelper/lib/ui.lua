@@ -245,7 +245,12 @@ local function active_rows(state)
     for _, l in ipairs(logs.quests) do
         local ids = {};
         for id in pairs(state.quests[l.id].current) do ids[#ids + 1] = id; end
-        table.sort(ids);
+        -- Progression order; quests missing from the data go last.
+        local function place(id)
+            local e = database.quest(l.id, id);
+            return e and e.order or (1e6 + id);
+        end
+        table.sort(ids, function (a, b) return place(a) < place(b); end);
         for _, id in ipairs(ids) do
             local e = database.quest(l.id, id);
             if (e == nil) then
@@ -651,12 +656,19 @@ local function search_items(state)
             status = s.status,
             status_fn = function (e) return status_of(state, e); end,
             filter = exp_enabled,
-            limit = 300,
+            limit = 2000,
         });
         s.last = cache_key;
     end
     local items = {};
+    -- Without search words the list is in progression order, log by log: name each log.
+    local grouped = s.log == nil and query:find('%S') == nil;
+    local last;
     for _, e in ipairs(s.results) do
+        if (grouped and last ~= e.kind .. e.log) then
+            last = e.kind .. e.log;
+            items[#items + 1] = { header = (e.kind == 'q' and '%s quests' or '%s missions'):format(e.log_name):upper() };
+        end
         items[#items + 1] = { e = e, sub = ('%s  /  %s'):format(e.kind == 'q' and 'Quest' or 'Mission', log_label(e)) };
     end
     local caption = ('%d match%s'):format(s.total, s.total == 1 and '' or 'es');

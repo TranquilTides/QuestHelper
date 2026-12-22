@@ -14,6 +14,8 @@ quests and missions in its own window and lets you search every quest and missio
 - **Search tab**: search all quests and missions by name, area, mission number
   (for example `promathia 3-2`) or NPC name. Filter by quests/missions, by log, and by
   status (active, completed, not started).
+  Quests are listed in progression order (by the level, fame and earlier quests they need,
+  `tools/gen_order.py`), missions in story order. Hand corrections: `tools/data/quest_order.tsv`.
 - **Wiki details in the window**: picking a quest or mission loads its BG Wiki page in the
   background (or its FFXIclopedia page when BG Wiki has nothing for it) (start NPC, description, requirements, reward, walkthrough, notes) and shows it
   in the details pane. Pages are cached on disk under `config/addons/questhelper/wiki/`.
@@ -105,6 +107,7 @@ The game does not tell the client which step of a quest you are on, so QuestHelp
 ```sh
 git clone --depth 1 https://github.com/LandSandBoat/server /tmp/lsb
 python3 tools/gen_data.py /tmp/lsb
+python3 tools/gen_order.py /tmp/lsb   # after gen_data.py: progression order
 ```
 
 Each entry has `log`, `id`, `name`, `exp` (expansion; for city and area quests it is inferred
