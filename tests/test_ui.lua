@@ -157,6 +157,29 @@ frame('search tab');
 ui.search.status = 'current';
 ui.search.kind = 'm';
 frame('search tab, filtered');
+-- Expansion choice in the sidebar.
+ui.search.buffer[1], ui.search.status, ui.search.kind, ui.search.log = '', 'any', 'all', { kind = 'm', id = 3 };
+frame('search tab, Zilart missions');
+pressed['##qh_x_toau'] = true;
+frame('search tab: Aht Urhgan clicked');
+pressed['##qh_x_toau'] = nil;
+frame('search tab, Aht Urhgan only');
+check(ui.exp == 'toau' and ui.search.log == nil, 'picking an expansion drops a log it has nothing in');
+local only = #ui.search.results > 50;
+for _, r in ipairs(ui.search.results) do if (r.exp ~= 'toau') then only = false; end end
+check(only, 'search lists only the picked expansion');
+ui.tab, ui.group = 'active', 'all';
+frame('active tab, expansion with nothing active');
+settings.expansions.toau = false;
+frame('active tab, picked expansion turned off');
+check(ui.exp == nil, 'turning an expansion off clears the choice');
+settings.expansions.toau = nil;
+pressed['##qh_x_base'] = true;
+frame('active tab: Original clicked');
+pressed['##qh_x_base'] = nil;
+frame('active tab, Original only');
+check(ui.exp == 'base', 'expansion picked in the active tab');
+ui.exp, ui.tab = nil, 'search';
 ui.selected = database.search('', { kind = 'm', limit = 1 })[1];
 frame('mission selected (wiki loading)');
 -- Records of Eminence tab.

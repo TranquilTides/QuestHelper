@@ -27,6 +27,7 @@ local ui = {
     selected      = nil,          -- selected database entry
     tab           = 'active',     -- 'active' | 'search' | 'roe' | 'rov' | 'expansions'
     settings_open = false,
+    exp           = nil,          -- expansion picked in the Active and Search sidebars, nil = all
     group         = 'all',        -- active tab sidebar: 'all' | 'missions' | quest log id
     search        = {
         buffer  = { '' },
@@ -179,6 +180,13 @@ end
 
 local function exp_enabled(e) return exp_on(entry_exp(e)); end
 
+-- The expansion picked in the sidebar; dropped once it is turned off in the Expansions tab.
+local function picked_exp()
+    if (ui.exp ~= nil and not exp_on(ui.exp)) then ui.exp = nil; end
+    return ui.exp;
+end
+local function exp_shown(e) return exp_enabled(e) and (ui.exp == nil or entry_exp(e) == ui.exp); end
+
 local function is_active(state, e) return status_of(state, e) == 'current'; end
 
 -- Current step: index, reason, whether the player set it.
@@ -245,7 +253,12 @@ local function active_rows(state)
     for _, l in ipairs(logs.quests) do
         local ids = {};
         for id in pairs(state.quests[l.id].current) do ids[#ids + 1] = id; end
-        table.sort(ids);
+        -- Progression order; quests missing from the data go last.
+        local function place(id)
+            local e = database.quest(l.id, id);
+            return e and e.order or (1e6 + id);
+        end
+        table.sort(ids, function (a, b) return place(a) < place(b); end);
         for _, id in ipairs(ids) do
             local e = database.quest(l.id, id);
             if (e == nil) then
@@ -362,7 +375,7 @@ local function draw_header(dl, state, x, y, w, counts)
         end
         if (imgui.IsItemHovered() and ust == 'available') then
             K.push_font(F.text, T.small);
-            imgui.SetTooltip(('Download version %s from GitHub, install it and reload the addon.'):format(up.updater.latest.version));
+            imgui.SetTooltip(('Download version %s from tranquilxi.com, install it and reload the addon.'):format(up.updater.latest.version));
             imgui.PopFont();
         end
         bx = ux - bs - 6 + 4;
@@ -457,7 +470,52 @@ end
 -------------------------------------------------------------------------------
 -- Sidebars.
 -------------------------------------------------------------------------------
-local function draw_sidebar_active(dl, x, y, w, h, rows)
+-- Expansion rows for a sidebar. counts: entries per expansion (rows without any are left out),
+-- or nil to list every expansion that is turned on. Returns the next y.
+local function side_expansions(cdl, x, cy, w, counts)
+    cy = K.section(cdl, x + 12, cy, w - 24, 'EXPANSION', 'layer-group');
+    local picked = picked_exp();
+    if (side_row(cdl, '##qh_x_all', x + 8, cy, w - 16, 'All expansions', picked == nil, counts and counts.all)) then ui.exp = nil; end
+    cy = cy + 30;
+    for _, l in ipairs(logs.expansions) do
+        local n = counts and (counts[l.key] or 0);
+        if (exp_on(l.key) and (n == nil or n > 0 or picked == l.key)) then
+            local name = l.key == 'base' and 'Original' or l.name;
+            if (side_row(cdl, '##qh_x_' .. l.key, x + 8, cy, w - 16, name, picked == l.key, n)) then ui.exp = l.key; end
+            cy = cy + 30;
+        end
+    end
+    return cy;
+end
+
+-- Active rows in the picked expansion, and how many rows each expansion has.
+local function rows_in_expansion(rows)
+    local picked = picked_exp();
+    local out, counts = {}, { all = #rows };
+    for _, r in ipairs(rows) do
+        local x = r.e and entry_exp(r.e);
+        if (x) then counts[x] = (counts[x] or 0) + 1; end
+        if (picked == nil or x == picked) then out[#out + 1] = r; end
+    end
+    return out, counts;
+end
+
+-- Logs that have something in the picked expansion: { ['q0'] = true, ... }. Cached.
+local exp_logs = { key = nil, set = {} };
+local function logs_in_expansion()
+    local key = tostring(picked_exp()) .. ui.exp_version;
+    if (exp_logs.key ~= key) then
+        exp_logs.key, exp_logs.set = key, {};
+        for _, list in ipairs({ database.quests, database.missions }) do
+            for _, e in ipairs(list) do
+                if (exp_shown(e)) then exp_logs.set[e.kind .. e.log] = true; end
+            end
+        end
+    end
+    return exp_logs.set;
+end
+
+local function draw_sidebar_active(dl, x, y, w, h, rows, exp_counts)
     K.panel(dl, x, y, w, h, P.glass, 12);
     imgui.SetCursorScreenPos({ x, y });
     local cdl = begin_child('##qh_side_a', w, h);
@@ -480,6 +538,7 @@ local function draw_sidebar_active(dl, x, y, w, h, rows)
         cy = cy + 30;
     end
     if (ui.group ~= 'all' and counts[ui.group] == nil) then ui.group = 'all'; end
+    cy = side_expansions(cdl, x, cy + 6, w, exp_counts);
     imgui.SetCursorScreenPos({ x, cy + 6 });
     imgui.Dummy({ 1, 1 });
     end_child();
@@ -501,6 +560,9 @@ local function draw_sidebar_search(dl, x, y, w, h)
         end
         cy = cy + 30;
     end
+    cy = side_expansions(cdl, x, cy + 6, w, nil);
+    local has = logs_in_expansion();
+    if (ui.exp ~= nil and s.log ~= nil and not has[s.log.kind .. s.log.id]) then s.log = nil; end
     cy = cy + 6;
     cy = K.section(cdl, x + 12, cy, w - 24, 'STATUS', 'circle-check');
     for _, k in ipairs(STATUS_ORDER) do
@@ -513,14 +575,16 @@ local function draw_sidebar_search(dl, x, y, w, h)
     cy = cy + 30;
     if (s.kind ~= 'm') then
         for _, l in ipairs(logs.quests) do
-            local sel = s.log ~= nil and s.log.kind == 'q' and s.log.id == l.id;
-            if (side_row(cdl, '##qh_lq' .. l.id, rx, cy, rw, l.name, sel)) then s.log = { kind = 'q', id = l.id }; end
-            cy = cy + 30;
+            if (ui.exp == nil or has['q' .. l.id]) then
+                local sel = s.log ~= nil and s.log.kind == 'q' and s.log.id == l.id;
+                if (side_row(cdl, '##qh_lq' .. l.id, rx, cy, rw, l.name, sel)) then s.log = { kind = 'q', id = l.id }; end
+                cy = cy + 30;
+            end
         end
     end
     if (s.kind ~= 'q') then
         for _, l in ipairs(logs.missions) do
-            if (exp_on(l.exp)) then
+            if (exp_on(l.exp) and (ui.exp == nil or has['m' .. l.id])) then
                 local sel = s.log ~= nil and s.log.kind == 'm' and s.log.id == l.id;
                 if (side_row(cdl, '##qh_lm' .. l.id, rx, cy, rw, l.name, sel)) then s.log = { kind = 'm', id = l.id }; end
                 cy = cy + 30;
@@ -640,7 +704,7 @@ local function search_items(state)
     local s = ui.search;
     local query = s.buffer[1] or '';
     local cache_key = table.concat({
-        query, s.kind, s.log and (s.log.kind .. s.log.id) or '-', s.status, ui.exp_version,
+        query, s.kind, s.log and (s.log.kind .. s.log.id) or '-', s.status, ui.exp_version, picked_exp() or '-',
     }, '|');
     if (cache_key ~= s.last or s.status ~= 'any') then
         local kind, log_id = s.kind, nil;
@@ -650,13 +714,20 @@ local function search_items(state)
             log = log_id,
             status = s.status,
             status_fn = function (e) return status_of(state, e); end,
-            filter = exp_enabled,
-            limit = 300,
+            filter = exp_shown,
+            limit = 2000,
         });
         s.last = cache_key;
     end
     local items = {};
+    -- Without search words the list is in progression order, log by log: name each log.
+    local grouped = s.log == nil and query:find('%S') == nil;
+    local last;
     for _, e in ipairs(s.results) do
+        if (grouped and last ~= e.kind .. e.log) then
+            last = e.kind .. e.log;
+            items[#items + 1] = { header = (e.kind == 'q' and '%s quests' or '%s missions'):format(e.log_name):upper() };
+        end
         items[#items + 1] = { e = e, sub = ('%s  /  %s'):format(e.kind == 'q' and 'Quest' or 'Mission', log_label(e)) };
     end
     local caption = ('%d match%s'):format(s.total, s.total == 1 and '' or 'es');
@@ -1190,7 +1261,7 @@ local function draw_settings(dl, x, y, w, h)
         local u = up.updater;
         cy = K.section(cdl, ix, cy, iw, 'UPDATES', 'rotate-right');
         local status;
-        if (u.state == 'checking') then status = 'Checking GitHub...';
+        if (u.state == 'checking') then status = 'Checking tranquilxi.com...';
         elseif (u.state == 'current') then status = ('You have the latest version (%s).'):format(up.current);
         elseif (u.state == 'available') then status = ('Version %s is available (you have %s).'):format(u.latest.version, up.current);
         elseif (u.state == 'downloading') then status = ('Downloading %d of %d files...'):format(u.progress.done, u.progress.total);
@@ -1786,19 +1857,21 @@ local function draw_window(dl, state, x, y, w, h)
     end
 
     if (ui.tab == 'active') then
-        draw_sidebar_active(dl, bx, by, side_w, bh, rows);
-        local items = active_items(state, rows);
+        local shown, exp_counts = rows_in_expansion(rows);
+        draw_sidebar_active(dl, bx, by, side_w, bh, shown, exp_counts);
+        local items = active_items(state, shown);
         local n = 0;
         for _, it in ipairs(items) do if (it.e ~= nil or it.unknown ~= nil) then n = n + 1; end end
         local caption = ui.group == 'all' and ('%d active'):format(n) or ('%s  /  %d'):format(group_name(ui.group), n);
-        local empty = questlog.has_data(state)
+        local empty = (#rows > 0 and ui.exp ~= nil) and 'Nothing active in this expansion.'
+            or questlog.has_data(state)
             and 'Nothing active. Accept a quest in game, or check the Expansions tab if you expected something here.'
             or 'No quest log data yet. The game sends your quest and mission log when you log in or change zones, so zone once with the addon loaded. After that it is cached per character.';
         draw_list(dl, state, lx, by, list_w, bh, items, caption:upper(), empty);
     else
         draw_sidebar_search(dl, bx, by, side_w, bh);
         local items, caption = search_items(state);
-        draw_list(dl, state, lx, by, list_w, bh, items, caption:upper(), 'No matches. Try fewer words, or another log or status.');
+        draw_list(dl, state, lx, by, list_w, bh, items, caption:upper(), 'No matches. Try fewer words, or another expansion, log or status.');
     end
     draw_details(dl, state, dx, by, detail_w, bh);
 end

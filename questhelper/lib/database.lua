@@ -34,6 +34,38 @@ local function build_search_text(e)
 end
 
 --[[
+* Gives every entry its place in progression order (e.order): quests first, log by log, each log in
+* the order of data/order.lua; then missions, log by log, in story order (their ids).
+--]]
+local function assign_order()
+    local listed = safe_require('data.order');
+    local n = 0;
+    local function place(e)
+        if (e ~= nil and e.order == nil) then
+            n = n + 1;
+            e.order = n;
+        end
+    end
+
+    for _, l in ipairs(logs.quests) do
+        for _, id in ipairs(listed[l.id] or {}) do place(database.by_key[key('q', l.id, id)]); end
+        -- Anything the order file does not know goes last, by id.
+        for _, e in ipairs(database.quests) do
+            if (e.log == l.id) then place(e); end
+        end
+    end
+    for _, l in ipairs(logs.missions) do
+        for _, e in ipairs(database.missions) do
+            if (e.log == l.id) then place(e); end
+        end
+    end
+
+    local function by_order(a, b) return a.order < b.order; end
+    table.sort(database.quests, by_order);
+    table.sort(database.missions, by_order);
+end
+
+--[[
 * Loads the bundled data files and the hand-maintained overrides.
 --]]
 function database.load()
@@ -114,6 +146,7 @@ function database.load()
         end
     end
 
+    assign_order();
     return #database.quests, #database.missions;
 end
 
@@ -179,7 +212,7 @@ function database.search(query, opts)
     if (kind == 'all' or kind == 'q') then scan(database.quests); end
     if (kind == 'all' or kind == 'm') then scan(database.missions); end
 
-    -- Exact and prefix name matches first, then alphabetical.
+    -- Exact and prefix name matches first, then progression order.
     local q = (query or ''):lower();
     local function rank(e)
         local n = e.name:lower();
@@ -190,8 +223,7 @@ function database.search(query, opts)
     table.sort(results, function (a, b)
         local ra, rb = rank(a), rank(b);
         if (ra ~= rb) then return ra < rb; end
-        if (a.name ~= b.name) then return a.name < b.name; end
-        return a.log < b.log;
+        return a.order < b.order;
     end);
 
     local total = #results;

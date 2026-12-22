@@ -10,10 +10,13 @@ quests and missions in its own window and lets you search every quest and missio
   gear button. The minimize button in the header shrinks the window to a small "QH" pill:
   click it to restore, drag it to move it (position saved per character). Fonts are Inter and Rajdhani (SIL Open Font License, see `questhelper/fonts/`).
 - **Active tab**: your current nation and expansion missions, and your active quests grouped
-  by quest log (San d'Oria, Bastok, Jeuno, Aht Urhgan, Adoulin, and so on).
+  by quest log (San d'Oria, Bastok, Jeuno, Aht Urhgan, Adoulin, and so on). Pick one expansion
+  in the sidebar to see only that one; the Search tab has the same choice.
 - **Search tab**: search all quests and missions by name, area, mission number
   (for example `promathia 3-2`) or NPC name. Filter by quests/missions, by log, and by
   status (active, completed, not started).
+  Quests are listed in progression order (by the level, fame and earlier quests they need,
+  `tools/gen_order.py`), missions in story order. Hand corrections: `tools/data/quest_order.tsv`.
 - **Wiki details in the window**: picking a quest or mission loads its BG Wiki page in the
   background (or its FFXIclopedia page when BG Wiki has nothing for it) (start NPC, description, requirements, reward, walkthrough, notes) and shows it
   in the details pane. Pages are cached on disk under `config/addons/questhelper/wiki/`.
@@ -36,10 +39,12 @@ quests and missions in its own window and lets you search every quest and missio
   Sparks, Unity Accolades, Deeds and Number Completed (packets 0x110 / 0x113; the addon asks
   for currencies with 0x10F at most once a minute while the tab is open). Record data comes from LandSandBoat (`tools/gen_roe.py`). Servers that turn
   RoE off send nothing, and the tab says so.
-- **Updates from GitHub**: the addon checks this repository's `questhelper/manifest.txt` when it
+- **Updates from tranquilxi.com**: the addon checks `https://tranquilxi.com/dl/questhelper/manifest.txt` when it
   loads and every 6 hours (switch under the gear), says in chat when a new version is out, and
   `/qh update` or the header's Update button downloads it, checks every file's size, installs it
-  and reloads the addon. After changing files, run `python3 tools/make_manifest.py`.
+  and reloads the addon. No GitHub account or token is needed: the TranquilXI server publishes
+  `main` from GitHub every 15 minutes (each version in its own folder, `/dl/questhelper/<version>/`).
+  After changing files, run `python3 tools/make_manifest.py`.
 - **Current step**: active quests and missions show which walkthrough step you are on, both
   in the details pane and under each entry on the Active tab. See below for how it is worked out.
 - **Expansions tab**: turn off expansions your server does not have (for example a level 75
@@ -65,7 +70,7 @@ quests and missions in its own window and lets you search every quest and missio
 | `/qh debug` | Print the raw mission values from the log packets |
 | `/qh clear` | Forget the cached log for this character |
 | `/qh wikiclear` | Reload wiki pages (from the disk cache, or the wiki) |
-| `/qh update` | Check GitHub for a new version and install it |
+| `/qh update` | Check tranquilxi.com for a new version and install it |
 | `/qh version` | Show the installed and latest versions |
 
 ## How it reads your log
@@ -105,6 +110,7 @@ The game does not tell the client which step of a quest you are on, so QuestHelp
 ```sh
 git clone --depth 1 https://github.com/LandSandBoat/server /tmp/lsb
 python3 tools/gen_data.py /tmp/lsb
+python3 tools/gen_order.py /tmp/lsb   # after gen_data.py: progression order
 ```
 
 Each entry has `log`, `id`, `name`, `exp` (expansion; for city and area quests it is inferred
